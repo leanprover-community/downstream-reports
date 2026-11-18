@@ -14,7 +14,7 @@
       "repo": "leanprover-community/physlib",
       "default_branch": "master",
       "dependency_name": "mathlib",
-      "enabled": false,
+      "enabled": true,
       "warm_cache": false,
       "revalidate_boundary": true
     },
@@ -251,10 +251,11 @@
       "repo": "TauCetiProject/TauCeti",
       "default_branch": "main",
       "dependency_name": "mathlib",
-      "enabled": true,
+      "enabled": false,
+      "watch_manifest": true,
       "bumping_branch": "main",
       "target_mode": "master",
-      "revalidate_boundary": true
+      "revalidate_boundary": false
     },
     {
       "name": "PFR",
