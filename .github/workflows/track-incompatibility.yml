@@ -199,7 +199,7 @@ jobs:
 
       - name: Track incompatibility
         id: track
-        uses: leanprover-community/downstream-reports/.github/actions/track-incompatibility@992989408f0e6c10d8363ece29deeaa7f2dae27f # main as of 2026-09-28
+        uses: leanprover-community/downstream-reports/.github/actions/track-incompatibility@46df20a835c466e94da54b4b928bd569ff8e5d85 # Use the cache-enabled bump action
         with:
           downstream:         ${{ inputs.downstream == '' && github.repository || inputs.downstream }}
           label:              ${{ inputs.label }}
