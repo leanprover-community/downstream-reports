@@ -1,8 +1,9 @@
 # Mathlib cache warming
 
-Checks Lake's cache and the legacy cache for LKG / FKB SHAs. For a
-cold SHA, it builds mathlib and pushes the legacy cache to the bucket
-behind `cache.mathlib.org`. Downstreams can opt out with `warm_cache: false`.
+Builds mathlib at the LKG / FKB SHAs reported for every downstream
+that does not opt out via `warm_cache: false`, and pushes the
+resulting oleans to the R2 bucket behind `cache.mathlib.org`: the
+store mathlib's own CI writes and every consumer reads.
 External consumers of `lkg/latest.json` (e.g. the `bump-to-latest`
 action) then hit a warm cache instead of rebuilding mathlib from
 scratch. The snapshot reports the warmth this workflow verifies: each
@@ -12,9 +13,10 @@ opens.
 
 ## Why
 
-Mathlib CI publishes Lake's cache after successful master builds.
-Older commits, commits between builds, and release tags can lack
-artifacts in one or both caches.
+mathlib's master branch advances through batched bors merges. mathlib's
+CI (`mathlib4/.github/workflows/build_template.yml`, `upload_cache` job)
+pushes oleans for the SHAs it built: the bors merge commits, not every
+commit on master.
 
 The regression workflow records a `last_known_good_commit` (LKG) and a
 `first_known_bad_commit` (FKB) per downstream. These are usually mathlib
@@ -257,10 +259,7 @@ Steps:
 7. **Backfill leantar** into the target toolchain's sysroot when the
    pinned toolchain predates leantar bundling (nightly-2026-03-09):
    the cache tool resolves `leantar` from the sysroot alone.
-8. **Probe:** `lake exe cache get --lake-cache` then
-   `lake build --no-build -v Mathlib` for revisions with native cache
-   support. If that fails, or the revision lacks support, run
-   the legacy `lake exe cache get` then
+8. **Probe:** `lake exe cache get` then
    `lake build --no-build -v Mathlib` (both in `mathlib4/`). This
    runs the target SHA's own in-tree cache tool, so the probe looks
    up the file names a consumer at that SHA computes. It reads the

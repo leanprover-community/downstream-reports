@@ -35,84 +35,14 @@ child it spawns (``Hopscotch.secretScrubEnv``).
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
 from scripts.cache import cache_env, github_cache_scope, warm_downstream_cache
 from scripts.models import DownstreamConfig
-
-
-class TestMathlibCacheShim:
-    """Check cache selection at the Elan command boundary used by Hopscotch."""
-
-    @pytest.mark.parametrize(
-        "published, supports_native, update_status, expected_calls",
-        [
-            (True, True, 0, ["update", "native"]),
-            (False, True, 0, ["update", "native", "legacy"]),
-            (False, False, 0, ["update", "legacy"]),
-            (True, True, 9, ["update"]),
-        ],
-    )
-    def test_mathlib_update(
-        self, tmp_path, published, supports_native, update_status, expected_calls
-    ) -> None:
-        """Scenario: fetch after updating the pin, with legacy fallback on a miss."""
-        fake_elan = tmp_path / "real-elan"
-        fake_elan.write_text(
-            f"#!{sys.executable}\n"
-            "import os, sys\n"
-            "from pathlib import Path\n"
-            "if sys.argv[4] == 'update':\n"
-            "    assert os.environ['MATHLIB_NO_CACHE_ON_UPDATE'] == '1'\n"
-            "    print('update')\n"
-            "    Path('lean-toolchain').write_text('new-toolchain\\n')\n"
-            f"    sys.exit({update_status})\n"
-            "assert sys.argv[2] == 'new-toolchain'\n"
-            "if sys.argv[7:] == ['--lake-cache', 'Mathlib']:\n"
-            "    print('native')\n"
-            f"    sys.exit({int(not published)})\n"
-            "assert sys.argv[7:] == [] and not os.environ['MATHLIB_USE_LAKE_CACHE']\n"
-            "print('legacy')\n"
-        )
-        fake_elan.chmod(0o755)
-        (tmp_path / "lean-toolchain").write_text("old-toolchain\n")
-        (tmp_path / "lake-manifest.json").write_text(json.dumps({
-            "packagesDir": "custom-packages",
-            "packages": [{"name": "mathlib", "type": "git"}],
-        }))
-        if supports_native:
-            cache_dir = tmp_path / "custom-packages/mathlib/Cache"
-            cache_dir.mkdir(parents=True)
-            (cache_dir / "Lake.lean").touch()
-
-        shim = Path(__file__).parent / "with-mathlib-cache" / "elan"
-        result = subprocess.run(
-            [sys.executable, str(shim), "run", "old-toolchain", "lake", "update",
-             "leanprover-community/mathlib"],
-            cwd=tmp_path,
-            env=os.environ | {
-                "HOPSCOTCH_REAL_ELAN": str(fake_elan),
-                "MATHLIB_NO_CACHE_ON_UPDATE": "",
-                "MATHLIB_USE_LAKE_CACHE": "1",
-                "LAKE_NO_CACHE": "0",
-                "LAKE_ARTIFACT_CACHE": "1",
-                "LAKE_CACHE_DIR": str(tmp_path / "cache"),
-            },
-            capture_output=True,
-            text=True,
-        )
-
-        assert result.returncode == update_status, result.stderr
-        calls = [line for line in result.stdout.splitlines() if line in {"update", "native", "legacy"}]
-        assert calls == expected_calls
 
 
 class TestGitHubCacheScope:
@@ -169,7 +99,9 @@ class TestCacheEnv:
     def test_cache_env_sets_only_mathlib_cache_dir(self) -> None:
         """``cache_env`` sets ``MATHLIB_CACHE_DIR`` and nothing Lake-cache-related.
 
-        The native cache uses Lake's default directory and settings.
+        Lake's general artifact cache is intentionally NOT enabled —
+        the workflow only opts into mathlib's specific ``.ltar`` cache
+        because that is what the shared Azure cache populates.
         """
         # Arrange
         with tempfile.TemporaryDirectory() as tmp:

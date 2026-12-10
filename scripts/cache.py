@@ -35,7 +35,7 @@ _CI_SECRETS = frozenset({
 
 
 def cache_env(cache_dir: Path) -> dict[str, str]:
-    """Set the directory for mathlib's legacy `.ltar` cache.
+    """Build the environment that keeps only mathlib's `.ltar` cache local.
 
     Privilege-bearing CI secrets are stripped so that hopscotch and any
     lake build subprocesses it spawns cannot read them.  ``GITHUB_TOKEN``

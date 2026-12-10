@@ -147,21 +147,23 @@ jobs:
           cp "$TOOLS_PREFIX/bin/leantar" "$TARGET_PREFIX/bin/leantar"
           echo "Backfilled leantar: $TOOLS_PREFIX/bin/leantar -> $TARGET_PREFIX/bin/leantar"
 
-      # Use the target checkout's cache tool. Try Lake's cache first to
-      # reuse mathlib CI's published build. An older or unpublished SHA
-      # can still be warm in the legacy cache. The local cache can satisfy
-      # either probe. Only a legacy upload triggers the fresh-runner verify.
+      # `lake exe cache` builds and runs the target checkout's own
+      # cache tool, so the probe looks up the file names a consumer at
+      # this SHA computes. It reads the runner's local cache first, so
+      # it measures the runner's view. `verify` reads what consumers
+      # read, but it runs only after a push; a warm probe ends the
+      # chain without it. The step always exits 0 and reports warm/cold
+      # through `outputs.status`. A cold cache is the normal reason
+      # this workflow runs, so it leaves no ##[error] annotation, and
+      # red in this job marks a real failure. The retry absorbs a
+      # transient flake (a cache endpoint 503, a network blip) so a
+      # download hiccup on a complete cache does not cost a full build.
       - name: Probe cache completeness
         id: probe
         working-directory: mathlib4
         run: |
           probe() {
-            if [ -f Cache/Lake.lean ] \
-              && lake exe cache get --lake-cache \
-              && lake build --no-build -v Mathlib; then
-              return 0
-            fi
-            MATHLIB_USE_LAKE_CACHE= lake exe cache get \
+            lake exe cache get \
               && lake build --no-build -v Mathlib
           }
           STATUS=cold
@@ -453,7 +455,7 @@ jobs:
           SHA: ${{ inputs.sha }}
         run: |
           verify_once() {
-            MATHLIB_USE_LAKE_CACHE= lake exe cache get \
+            lake exe cache get \
               && lake build --no-build --rehash -v Mathlib
           }
           git clone --filter=blob:none https://github.com/leanprover-community/mathlib4 mathlib4
