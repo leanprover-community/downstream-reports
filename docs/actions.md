@@ -153,7 +153,7 @@ coverage on bump PRs and a stable bot identity.
              app-id: ${{ vars.MY_BOT_APP_ID }}
              private-key: ${{ secrets.MY_BOT_PRIVATE_KEY }}
 
-         - uses: actions/checkout@v6
+         - uses: actions/checkout@v7
            with:
              token: ${{ steps.app-token.outputs.token }}
 
@@ -222,7 +222,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Bump to latest mathlib
         id: bump
@@ -243,7 +243,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Open or update incompatibility issue and PR
         uses: leanprover-community/downstream-reports/.github/actions/track-incompatibility@main
@@ -594,7 +594,7 @@ jobs:
   bump:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Bump to latest
         id: bump
