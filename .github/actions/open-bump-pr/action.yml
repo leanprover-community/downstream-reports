@@ -138,7 +138,6 @@ runs:
       env:
         BRANCH: ${{ inputs.branch }}
         COMMIT_MESSAGE: ${{ inputs.commit-message }}
-        TOKEN: ${{ inputs.token }}
         GH_TOKEN: ${{ inputs.token }}
         GIT_USER_NAME: ${{ inputs.git-user-name }}
         GIT_USER_EMAIL: ${{ inputs.git-user-email }}
@@ -150,10 +149,7 @@ runs:
         git config user.name  "$GIT_USER_NAME"
         git config user.email "$GIT_USER_EMAIL"
 
-        OLD_HEADER=$(git config --local http.https://github.com/.extraheader || true)
-        git config --unset http.https://github.com/.extraheader || true
-
-        PUSH_URL="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+        PUSH_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
         git checkout -B "$BRANCH"
         git add -A
@@ -161,10 +157,15 @@ runs:
 
         LOCAL_TREE=$(git rev-parse HEAD^{tree})
 
-        # Probe the remote branch's tree, if the branch exists.
+        # Reset checkout's HTTP headers for each remote command so Git uses
+        # the token in PUSH_URL, even when checkout stores its header in an include.
+        # Probe and fetch the full ref name: a short name also matches every
+        # branch that ends in "/$BRANCH".
         REMOTE_TREE=""
-        if git ls-remote --exit-code --heads "$PUSH_URL" "$BRANCH" >/dev/null 2>&1; then
-          git fetch --depth=1 "$PUSH_URL" "$BRANCH"
+        if git -c http.https://github.com/.extraheader= ls-remote \
+          --exit-code --heads "$PUSH_URL" "refs/heads/$BRANCH" >/dev/null 2>&1; then
+          git -c http.https://github.com/.extraheader= fetch --depth=1 \
+            "$PUSH_URL" "refs/heads/$BRANCH"
           REMOTE_TREE=$(git rev-parse FETCH_HEAD^{tree})
         fi
 
@@ -190,16 +191,12 @@ runs:
         if [ "$TREE_UNCHANGED" = "true" ]; then
           echo "Remote '$BRANCH' already at tree $LOCAL_TREE with open PR #$EXISTING_PR_NUMBER — skipping force-push."
         else
-          git push --force "$PUSH_URL" "$BRANCH"
+          git -c http.https://github.com/.extraheader= push --force "$PUSH_URL" "$BRANCH"
         fi
 
         echo "tree_unchanged=$TREE_UNCHANGED"           >> "$GITHUB_OUTPUT"
         echo "existing_pr_number=$EXISTING_PR_NUMBER"   >> "$GITHUB_OUTPUT"
         echo "existing_pr_url=$EXISTING_PR_URL"         >> "$GITHUB_OUTPUT"
-
-        if [ -n "$OLD_HEADER" ]; then
-          git config --local http.https://github.com/.extraheader "$OLD_HEADER"
-        fi
 
     # ------------------------------------------------------------------
     # Step 3: Create or update the PR.
