@@ -13,9 +13,8 @@ Two modes, selected by ``--mode`` (default ``lkg``):
 
 * ``--mode merge`` — clone mathlib4 at ``--merge-sha`` (the
   would-be-merged tree GitHub computed) and build the downstream
-  against it.  Faster because ``lake exe cache get`` for the merge
-  commit is mostly a cache hit; the verdict is sensitive to current
-  master health.
+  against it. Reuse the cache for unchanged build inputs. The verdict
+  is sensitive to current master health.
 
 See ``python3 scripts/pr_validation/validate.py --help`` for the full
 argument list.  The interface mirrors the audited pattern from
@@ -44,6 +43,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -733,16 +733,39 @@ def _resolve_lkg_mode(cfg: Config, state: State, log: Log) -> None:
         )
 
 
-def warm_cache(cfg: Config, log: Log) -> None:
-    """Stage 3: ``lake exe cache get`` (best-effort)."""
+def warm_cache(cfg: Config, state: State, log: Log) -> bool:
+    """Warm the cache and report whether Lake's native cache was fetched."""
     section(log, "lake exe cache get")
-    rc = log.run(["lake", "exe", "cache", "get"], cwd=cfg.mathlib_dir)
+    baseline = cfg.lkg_commit if cfg.mode == MODE_LKG else state.pr_base
+    get = ["lake", "exe", "cache", "get"]
+    # Native revision files describe the dependencies and toolchain of the
+    # baseline build. Lake's input hashes select the unchanged module outputs.
+    if (
+        baseline
+        and (cfg.mathlib_dir / "Cache/Lake.lean").is_file()
+        and os.environ.get("LAKE_ARTIFACT_CACHE") not in {"0", "false"}
+        and os.environ.get("LAKE_CACHE_DIR") != ""
+        and log.run(
+            ["git", "diff", "--quiet", baseline, "HEAD", "--",
+             "lake-manifest.json", "lean-toolchain"],
+            cwd=cfg.mathlib_dir,
+        ) == 0
+    ):
+        if log.run(
+            [*get, "--lake-cache", f"--scope={baseline}"], cwd=cfg.mathlib_dir
+        ) == 0:
+            endsection(log)
+            return True
+        log.print("Lake's Mathlib cache is unavailable. Trying the legacy cache.")
+
+    rc = log.run(get, cwd=cfg.mathlib_dir, env=os.environ | {"MATHLIB_USE_LAKE_CACHE": ""})
     if rc != 0:
         log.print(
             "  (best-effort cache get failed; continuing — "
             "uncached files will be rebuilt)"
         )
     endsection(log)
+    return False
 
 
 def sanity_build_mathlib(cfg: Config, state: State, log: Log) -> None:
@@ -849,10 +872,15 @@ def lakedit_set(cfg: Config, state: State, log: Log) -> None:
     endsection(log)
 
 
-def lake_update_and_build(cfg: Config, state: State, log: Log) -> None:
+def lake_update_and_build(cfg: Config, state: State, log: Log, *, native_cache: bool) -> None:
     """Stage 7: ``lake update`` + ``lake build`` against the downstream."""
     section(log, f"lake update {cfg.dependency_name}")
-    rc = log.run(["lake", "update", cfg.dependency_name], cwd=cfg.downstream_dir)
+    # The checkout is a path dependency with a synthetic PR revision. The
+    # shared Lake cache already has mappings and artifacts for its baseline.
+    update_env = os.environ | {"MATHLIB_USE_LAKE_CACHE": ""}
+    if native_cache:
+        update_env["MATHLIB_NO_CACHE_ON_UPDATE"] = "1"
+    rc = log.run(["lake", "update", cfg.dependency_name], cwd=cfg.downstream_dir, env=update_env)
     if rc != 0:
         fail_infra(
             cfg, state, log,
@@ -919,11 +947,11 @@ def run(cfg: Config) -> None:
         header(cfg, log)
         clone_mathlib(cfg, state, log)
         resolve_mathlib_tree(cfg, state, log)
-        warm_cache(cfg, log)
+        native_cache = warm_cache(cfg, state, log)
         sanity_build_mathlib(cfg, state, log)
         clone_downstream(cfg, state, log)
         lakedit_set(cfg, state, log)
-        lake_update_and_build(cfg, state, log)
+        lake_update_and_build(cfg, state, log, native_cache=native_cache)
     # Unreachable: lake_update_and_build always exits via emit_and_exit.
 
 
