@@ -126,7 +126,7 @@ outputs:
   cache-warm:
     description: >
       What the snapshot says about the target commit's mathlib olean cache:
-      "true" (verified in the Azure cache), "false" (not verified — the build
+      "true" (warm in Lake's cache or the legacy cache), "false" (not verified — the build
       may compile mathlib from source), or empty when unknown (a
       last-good-release target, or a snapshot predating the warmth fields).
       Warmth never blocks the bump; a "false" adds a note to bump-description
@@ -722,7 +722,10 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
         HOPSCOTCH_SKIP_BUILD: ${{ inputs.skip-build }}
         KEEP_LAST_GOOD: ${{ inputs.query-type != 'first-known-bad' }}
+        ELAN_SHIM_DIR: ${{ github.action_path }}/../../../scripts/with-mathlib-cache
       run: |
+        HOPSCOTCH_REAL_ELAN="$(command -v elan)"
+        export HOPSCOTCH_REAL_ELAN PATH="$ELAN_SHIM_DIR:$PATH"
         set +e
 
         RESULTS_JSON="$RUNNER_TEMP/bump-results.json"
@@ -949,7 +952,10 @@ runs:
         TARGET_REV: ${{ steps.relabel.outputs.rev }}
         PROJECT_DIR: ${{ inputs.project-dir }}
         GITHUB_TOKEN: ${{ github.token }}
+        ELAN_SHIM_DIR: ${{ github.action_path }}/../../../scripts/with-mathlib-cache
       run: |
+        HOPSCOTCH_REAL_ELAN="$(command -v elan)"
+        export HOPSCOTCH_REAL_ELAN PATH="$ELAN_SHIM_DIR:$PATH"
         set +e
         RESULTS_JSON="$RUNNER_TEMP/verify-fixes-results.json"
         VERIFY_COMMITS="$RUNNER_TEMP/verify-commits.txt"

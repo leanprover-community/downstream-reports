@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -297,6 +298,14 @@ def invoke_tool(
 
     # Output the command we are about to run
     print(f"Running: {' '.join(command)}")
+
+    path = env.get("PATH", os.defpath)
+    if elan := shutil.which("elan", path=path):
+        shim_dir = Path(__file__).resolve().parent / "with-mathlib-cache"
+        env = env | {
+            "HOPSCOTCH_REAL_ELAN": str(Path(elan).absolute()),
+            "PATH": f"{shim_dir}{os.pathsep}{path}",
+        }
 
     process = subprocess.Popen(
         command,

@@ -330,8 +330,13 @@ How a non-forward target (`behind`/`diverged`) is handled depends on
 The upstream repo for the compare call and commit-description lookups is
 taken from the snapshot's top-level `upstream` field — no configuration needed.
 
-**Cold-cache warning.** The snapshot reports whether each published commit's
-mathlib oleans are in the Azure cache. Cache warmth never changes which commit
+**Mathlib cache.** Each bump and fix verification tries Lake's cache for the
+resolved mathlib revision. Lake downloads the artifacts the build needs. The
+action uses the legacy cache if the revision has no native cache or the fetch
+fails.
+
+**Cold-cache warning.** The snapshot reports whether cache warming found
+prebuilt mathlib artifacts in either cache. Cache warmth never changes which commit
 the action bumps to. When the target is not warm, the action adds a warning
 block to `bump-description` and emits a step warning. A caller that forwards
 `bump-description` to `open-bump-pr` needs no new wiring — the warning appears
@@ -364,7 +369,7 @@ mathlib from source, and where to ask for warming.
 | `current-pin` | The commit the project was pinned to before this action ran |
 | `updated` | `"true"` if hopscotch produced a committable bump. The step **fails** instead of returning `updated=false` whenever hopscotch stops at a stage that leaves nothing committable, e.g. a `lake update` (bump-step) failure, which rewrites the lakefile but leaves `lake-manifest.json` stale. |
 | `skipped` | `"true"` if no bump was performed: the project was already at the target commit, the target is empty (e.g. a `first-known-bad` query with no active regression), or the guardrail skipped a non-forward `last-good-release` target |
-| `cache-warm` | What the snapshot says about the target commit's mathlib olean cache: `"true"` (verified in the Azure cache), `"false"` (not verified — the build may compile mathlib from source), or empty when unknown (a `last-good-release` target, or a snapshot predating the warmth fields). Warmth never blocks the bump; a `"false"` adds a warning block to `bump-description` and emits a step warning. Read this to word your own PR body when you pass `body` to `open-bump-pr` instead of `message`. |
+| `cache-warm` | `"true"` if cache warming found the target's artifacts in Lake's cache or the legacy cache, `"false"` if warmth is unverified, or empty when unknown. A `"false"` adds a warning to `bump-description` and emits a step warning. Read this output when you supply your own `body` to `open-bump-pr`. |
 | `build-failed` | `"true"` only for the expected case: a `first-known-bad` bump whose `lake build` (verify) stage failed after `lake update` succeeded (`failureStage = "lake build"` in hopscotch's `results.json`). Any other failure, including `lake update` failure, fails the step rather than returning here. |
 | `pr-title` | Suggested PR title (empty when skipped or `generate-description: false`) |
 | `bump-description` | Markdown paragraph describing the bump — new commit + previous pin, with subjects and dates. Pass to `open-bump-pr`'s `message` input. Empty when skipped or `generate-description: false`. |
@@ -570,7 +575,7 @@ downstream repo can use it with no inputs at all.
 |--------|-------------|
 | `rev` | The human-readable ref (tag name for `last-good-release`, SHA for other query types) |
 | `commit` | The resolved commit SHA (same as `rev` for non-release query types) |
-| `cache-warm` | Whether the snapshot verified this commit's mathlib oleans are in the Azure cache: `"true"`, `"false"`, or empty when unknown (a `last-good-release` target, or a snapshot predating the warmth fields). A `"false"` target still builds — it just builds mathlib from source first. |
+| `cache-warm` | Whether cache warming found this commit's mathlib artifacts in Lake's cache or the legacy cache. The value is `"true"`, `"false"`, or empty when unknown. A `"false"` target can still build and may compile mathlib from source. |
 | `downstream-name` | The downstream name key as registered in the snapshot |
 | `repo` | GitHub repo slug (`owner/repo`) |
 | `dependency-name` | The dependency name field from the snapshot entry |

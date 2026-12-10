@@ -117,7 +117,10 @@ commit introduced the breakage?*
    that passes, errors, or crashes changes nothing.
 
    All hopscotch invocations go through `cache_env()`, which strips CI secrets
-   as a defence-in-depth measure. Uploads a `result-<name>` artifact.
+   as a defence-in-depth measure. After each mathlib update, the Elan shim
+   loads Lake's cache mappings for that revision. Lake downloads the artifacts
+   the downstream build needs. Older revisions and failed cache fetches use
+   the legacy cache. Uploads a `result-<name>` artifact.
 
 4. **`report`** — downloads all `result-*` artifacts, reads the prior
    `downstream_status` state, computes each downstream's episode transition,

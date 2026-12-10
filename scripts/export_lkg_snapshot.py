@@ -69,7 +69,7 @@ def build_snapshot(
     warmth = backend.load_cache_warmth(upstream)
 
     def _is_warm(commit: str | None) -> bool:
-        """Whether *commit*'s mathlib oleans are verified in the Azure cache.
+        """Whether cache warming found prebuilt mathlib artifacts for *commit*.
 
         Published beside each commit so a consumer knows what a bump onto it
         costs before it starts.  The snapshot publishes every commit and

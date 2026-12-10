@@ -15,10 +15,7 @@ Coverage scope:
       exits 0.
 
 Out of scope:
-    - The individual stage functions (``clone_mathlib``,
-      ``warm_cache``, …).  Those are subprocess orchestrators against
-      real git/lake; they're exercised by the smoke-dispatch runs
-      against PR 38783, not in this unit suite.
+    - The stage functions that clone, update, or build real checkouts.
     - The lake / lakedit tools themselves.
 
 Why this matters
@@ -42,7 +39,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -57,6 +54,7 @@ from scripts.pr_validation.validate import (
     build_parser,
     build_result_record,
     derive_pr_endpoints,
+    warm_cache,
 )
 
 # ---------------------------------------------------------------------------
@@ -103,6 +101,43 @@ def _minimal_argv(*, drop: list[str] = (), **overrides: str) -> list[str]:
 def _config_from(*, drop: list[str] = (), **overrides: str) -> Config:
     """Build a Config by parsing a minimal argv with the requested tweaks."""
     return Config.from_args(build_parser().parse_args(_minimal_argv(drop=drop, **overrides)))
+
+
+class TestWarmCache:
+    @pytest.mark.parametrize(
+        "mode, inputs_changed, native_status, want_native",
+        [
+            (MODE_LKG, False, 0, True),
+            (MODE_MERGE, False, 0, True),
+            (MODE_MERGE, False, 1, False),
+            (MODE_LKG, True, 0, False),
+        ],
+    )
+    def test_native_cache_uses_matching_baseline(
+        self, tmp_path, mode, inputs_changed, native_status, want_native
+    ) -> None:
+        """Scenario: use a compatible published baseline or fall back to legacy."""
+        cfg = _config_from(mode=mode, workdir=str(tmp_path))
+        state = State(pr_base=SHA_D)
+        cache_dir = cfg.mathlib_dir / "Cache"
+        cache_dir.mkdir(parents=True)
+        (cache_dir / "Lake.lean").touch()
+        log = Mock(spec=Log)
+        log.run.side_effect = [1, 0] if inputs_changed else [0, native_status, 0]
+
+        assert warm_cache(cfg, state, log) is want_native
+
+        commands = [call.args[0] for call in log.run.call_args_list]
+        baseline = cfg.lkg_commit if mode == MODE_LKG else state.pr_base
+        assert commands[0] == [
+            "git", "diff", "--quiet", baseline, "HEAD", "--",
+            "lake-manifest.json", "lean-toolchain",
+        ]
+        get = ["lake", "exe", "cache", "get"]
+        if not inputs_changed:
+            assert commands[1] == [*get, "--lake-cache", f"--scope={baseline}"]
+        if not want_native:
+            assert commands[-1] == get
 
 
 # ---------------------------------------------------------------------------
