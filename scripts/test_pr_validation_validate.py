@@ -104,6 +104,36 @@ def _config_from(*, drop: list[str] = (), **overrides: str) -> Config:
 
 
 class TestWarmCache:
+    @pytest.fixture(autouse=True)
+    def clean_cache_env(self, monkeypatch):
+        for key in ("LAKE_ARTIFACT_CACHE", "LAKE_NO_CACHE", "LAKE_CACHE_DIR", "MATHLIB_USE_LAKE_CACHE"):
+            monkeypatch.delenv(key, raising=False)
+
+    @pytest.mark.parametrize(
+        "key, value",
+        [
+            *(("LAKE_ARTIFACT_CACHE", v) for v in ("n", "NO", "f", "FALSE", "off", "0")),
+            *(("LAKE_NO_CACHE", v) for v in ("y", "YES", "t", "TRUE", "on", "1")),
+            ("LAKE_CACHE_DIR", ""),
+            ("MATHLIB_USE_LAKE_CACHE", " False "),
+        ],
+    )
+    def test_disabled_native_cache(self, tmp_path, monkeypatch, key, value) -> None:
+        """Scenario: an explicit opt-out selects the legacy cache even with a native baseline."""
+        cfg = _config_from(workdir=str(tmp_path))
+        cache_dir = cfg.mathlib_dir / "Cache"
+        cache_dir.mkdir(parents=True)
+        (cache_dir / "Lake.lean").touch()
+        log = Mock(spec=Log)
+        log.run.return_value = 0
+        monkeypatch.setenv("MATHLIB_USE_LAKE_CACHE", "1")
+        monkeypatch.setenv(key, value)
+
+        assert not warm_cache(cfg, State(), log)
+        assert log.run.call_count == 1
+        assert log.run.call_args.args[0] == ["lake", "exe", "cache", "get"]
+        assert log.run.call_args.kwargs["env"]["MATHLIB_USE_LAKE_CACHE"] == ""
+
     @pytest.mark.parametrize(
         "mode, inputs_changed, native_status, want_native",
         [

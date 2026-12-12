@@ -733,6 +733,16 @@ def _resolve_lkg_mode(cfg: Config, state: State, log: Log) -> None:
         )
 
 
+def _native_cache_enabled() -> bool:
+    # Mirror Lake.envToBool? for Lake flags. Mathlib's own flags use Cache.parseEnvFlag.
+    return (
+        os.getenv("LAKE_ARTIFACT_CACHE", "").lower() not in {"n", "no", "f", "false", "off", "0"}
+        and os.getenv("LAKE_NO_CACHE", "").lower() not in {"y", "yes", "t", "true", "on", "1"}
+        and os.getenv("LAKE_CACHE_DIR") != ""
+        and os.getenv("MATHLIB_USE_LAKE_CACHE", "").strip().lower() not in {"0", "false"}
+    )
+
+
 def warm_cache(cfg: Config, state: State, log: Log) -> bool:
     """Warm the cache and report whether Lake's native cache was fetched."""
     section(log, "lake exe cache get")
@@ -743,8 +753,7 @@ def warm_cache(cfg: Config, state: State, log: Log) -> bool:
     if (
         baseline
         and (cfg.mathlib_dir / "Cache/Lake.lean").is_file()
-        and os.environ.get("LAKE_ARTIFACT_CACHE") not in {"0", "false"}
-        and os.environ.get("LAKE_CACHE_DIR") != ""
+        and _native_cache_enabled()
         and log.run(
             ["git", "diff", "--quiet", baseline, "HEAD", "--",
              "lake-manifest.json", "lean-toolchain"],
