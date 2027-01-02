@@ -66,12 +66,11 @@ computes it — and builds the downstream against that. Cheaper because the
 upstream olean cache hits cleanly, but a failure may be master's fault rather
 than the PR's.
 
-LKG mode is the more actionable signal in steady state. Cost-wise,
-`lake exe cache get` is content-keyed so files the PR did not touch still
-hit cache after the rebase; only PR-modified files (and their dependents)
-plus the `Mathlib` library sanity-build add real time over the merge-mode
-path. In practice that's minutes, not the hour-plus a full rebuild would
-take.
+Both modes can reuse artifacts for unchanged build inputs. LKG mode uses
+the LKG commit as the cache baseline. Merge mode uses the first parent of
+the merge commit. If the toolchain and dependency manifest match, the
+validator tries to fetch Lake's cache for that baseline. It falls back to
+the legacy cache for older revisions, changed inputs, and failed fetches.
 
 ---
 
@@ -156,7 +155,7 @@ of stage functions:
 |---|---|---|
 | 1. clone | `git clone --no-checkout` upstream `mathlib4` | `clone` |
 | 2. resolve mathlib tree | Fetch the merge SHA (and LKG, in LKG mode); resolve `PR_BASE = merge^1` and `PR_HEAD = merge^2`; check out the merge SHA (merge mode) or check out LKG and `git cherry-pick PR_BASE..PR_HEAD` (LKG mode) | `fetch` / `checkout` / `rev_parse` / `rebase_conflict` |
-| 3. warm cache | `lake exe cache get` — best-effort, failure is logged but not fatal | — |
+| 3. warm cache | Try `lake exe cache get --lake-cache --scope=<baseline>` when the baseline is compatible. Fall back to a best-effort legacy cache fetch. | — |
 | 4. sanity-build Mathlib | LKG mode only: `lake build Mathlib` to disambiguate "PR depends on post-LKG mathlib changes" from a genuine downstream break before that signal bleeds into a downstream build error | `mathlib_build_at_lkg` |
 | 5. clone downstream | Clone + `fetch origin <rev>` + `checkout FETCH_HEAD` (works for branches, tags, and reachable SHAs alike) | `clone_downstream` / `fetch_downstream` / `checkout_downstream` |
 | 6. lakedit set | `lakedit set <dep> --path <local mathlib4>` rewrites the downstream's `lake-manifest.json` | `lakedit` |
